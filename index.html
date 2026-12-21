@@ -38,6 +38,44 @@
       position: relative;
     }
 
+    /* Botón flotante de música */
+    .music-toggle {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 10;
+      background: rgba(255, 251, 235, 0.95);
+      color: var(--rojo-navidad);
+      border: 2px solid var(--dorado);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-family: 'Nunito', sans-serif;
+      font-size: 0.88rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.15s ease;
+    }
+
+    .music-toggle:hover {
+      transform: scale(1.05);
+    }
+
+    /* Reproductor de música de fondo oculto */
+    #ytMusicWrapper {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      left: -9999px;
+      top: -9999px;
+      overflow: hidden;
+      pointer-events: none;
+      opacity: 0;
+    }
+
     /* Copos de nieve animados */
     .snow-container {
       position: fixed;
@@ -333,10 +371,20 @@
       .script-title { font-size: 2.35rem; }
       .photo-frame img { max-height: 360px; }
       .card { padding: 24px 16px; }
+      .music-toggle { top: 10px; right: 10px; font-size: 0.8rem; padding: 6px 12px; }
     }
   </style>
 </head>
 <body>
+
+  <!-- Reproductor oculto de YouTube para la música de fondo -->
+  <div id="ytMusicWrapper">
+    <div id="ytMusicPlayer"></div>
+  </div>
+
+  <button class="music-toggle" id="musicToggle" onclick="toggleMusic()">
+    🔇 Activar música
+  </button>
 
   <div class="snow-container" id="snowContainer"></div>
 
@@ -350,9 +398,9 @@
         <p class="subtitle">
           <strong id="nombrePortada">Amarena</strong> preparó una tarjeta mágica con mensajes, fotos y un video lleno de amor para ustedes.
         </p>
-        <div class="gift-box" onclick="goToStep(1)" title="Abrir regalo">🎁</div>
+        <div class="gift-box" onclick="openGift()" title="Abrir regalo">🎁</div>
         <br />
-        <button class="btn" onclick="goToStep(1)">
+        <button class="btn" onclick="openGift()">
           Abrir mi regalo de Navidad 🎄
         </button>
       </section>
@@ -439,11 +487,14 @@
     const CONFIG_NAVIDAD = {
       nombreHija: "Amarena",
 
+      // ID del video de YouTube para la música de fondo (Nico Salas - Cochita Consentida)
+      idMusicaYouTube: "VLa3JN95uYs",
+
       // Mensaje del Paso 1
       mensajePaso1:
         "Querida familia, en esta Navidad quiero desearles mucha salud, alegría, abrazos apretados y que el Niño Dios ilumine siempre nuestro hogar. ¡Gracias por quererme tanto y hacer que cada día sea mágico!",
 
-      // Fotos del Paso 2 (corregidas a .jpeg para coincidir con tu carpeta assets)
+      // Fotos del Paso 2
       fotos: [
         {
           url: "assets/foto1.jpeg",
@@ -459,7 +510,7 @@
         }
       ],
 
-      // Video del Paso 3 (ya configurado con tu enlace de YouTube)
+      // Video del Paso 3 (saludo de Amarena)
       tipoVideo: "youtube",
       urlVideo: "https://www.youtube.com/embed/hmRA2tVHdV4",
 
@@ -472,6 +523,103 @@
     let currentStep = 0;
     let currentPhoto = 0;
 
+    // Variables para el reproductor de YouTube de fondo
+    let ytPlayer = null;
+    let ytReady = false;
+    let musicEnabled = false;
+    let isMusicPlaying = false;
+    let pausedForVideo = false;
+    let pendingPlay = false;
+
+    const musicToggle = document.getElementById("musicToggle");
+
+    // Cargar API oficial de IFrame de YouTube
+    const tag = document.createElement("script");
+    tag.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(tag);
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytPlayer = new YT.Player("ytMusicPlayer", {
+        height: "1",
+        width: "1",
+        videoId: CONFIG_NAVIDAD.idMusicaYouTube,
+        playerVars: {
+          autoplay: 0,
+          controls: 0,
+          loop: 1,
+          playlist: CONFIG_NAVIDAD.idMusicaYouTube,
+          playsinline: 1
+        },
+        events: {
+          onReady: function (event) {
+            ytReady = true;
+            event.target.setVolume(40); // Volumen suave de fondo
+            if (pendingPlay && currentStep !== 3) {
+              pendingPlay = false;
+              playBgMusic();
+            }
+          },
+          onStateChange: function (event) {
+            if (event.data === YT.PlayerState.PLAYING) {
+              isMusicPlaying = true;
+            } else if (
+              event.data === YT.PlayerState.PAUSED ||
+              event.data === YT.PlayerState.ENDED
+            ) {
+              isMusicPlaying = false;
+            }
+            updateMusicButton();
+          }
+        }
+      });
+    };
+
+    function updateMusicButton() {
+      if (isMusicPlaying) {
+        musicToggle.textContent = "🔊 Música: ON";
+      } else if (currentStep === 3 && musicEnabled) {
+        musicToggle.textContent = "🎬 Pausada por video";
+      } else {
+        musicToggle.textContent = "🔇 Activar música";
+      }
+    }
+
+    function playBgMusic() {
+      musicEnabled = true;
+      pausedForVideo = false;
+      if (ytReady && ytPlayer) {
+        ytPlayer.playVideo();
+      } else {
+        pendingPlay = true;
+      }
+      updateMusicButton();
+    }
+
+    function pauseBgMusic() {
+      if (ytReady && ytPlayer) {
+        ytPlayer.pauseVideo();
+      }
+      isMusicPlaying = false;
+      updateMusicButton();
+    }
+
+    function toggleMusic() {
+      if (isMusicPlaying) {
+        musicEnabled = false;
+        pausedForVideo = false;
+        pauseBgMusic();
+      } else {
+        playBgMusic();
+      }
+    }
+
+    function openGift() {
+      if (!musicEnabled) {
+        playBgMusic();
+      }
+      goToStep(1);
+    }
+
     // Cargar textos desde CONFIG_NAVIDAD
     document.getElementById("nombrePortada").textContent = CONFIG_NAVIDAD.nombreHija;
     document.getElementById("mensajePrincipal").textContent = CONFIG_NAVIDAD.mensajePaso1;
@@ -479,7 +627,7 @@
     document.getElementById("mensajeFinal").textContent = CONFIG_NAVIDAD.mensajePaso4;
     document.getElementById("firmaFinal").textContent = `¡Feliz Navidad! — ${CONFIG_NAVIDAD.nombreHija} ✨`;
 
-    // Cargar video
+    // Cargar video del saludo de Amarena
     function renderVideo() {
       const container = document.getElementById("videoContainer");
       if (CONFIG_NAVIDAD.tipoVideo === "youtube") {
@@ -523,10 +671,22 @@
 
     // Navegación entre pasos
     function goToStep(stepIndex) {
-      // Pausar video si salimos del paso 3
+      // Pausar video local si salimos del paso 3
       const videoEl = document.querySelector("#videoContainer video");
       if (videoEl && stepIndex !== 3) {
         videoEl.pause();
+      }
+
+      // Al entrar al paso 3 (video), pausar la música de fondo para que solo suene el video
+      if (stepIndex === 3) {
+        if (isMusicPlaying || musicEnabled) {
+          pausedForVideo = true;
+          pauseBgMusic();
+        }
+      } else if (pausedForVideo && musicEnabled) {
+        // Al salir del paso 3, reanudar la música si estaba activa antes
+        pausedForVideo = false;
+        playBgMusic();
       }
 
       document.querySelectorAll(".step").forEach((el, idx) => {
@@ -538,6 +698,7 @@
       });
 
       currentStep = stepIndex;
+      updateMusicButton();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -562,6 +723,7 @@
     renderPhoto();
     renderVideo();
     createSnow();
+    updateMusicButton();
   </script>
 </body>
 </html>
